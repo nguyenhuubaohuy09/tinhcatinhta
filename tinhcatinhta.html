@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lyric Starry Glow - 30s</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Great+Vibes&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #030306;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Dancing Script', 'Great Vibes', cursive;
+      color: #ffd6ec;
+    }
+
+    #starfield {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    .lyric-stage {
+      position: relative;
+      z-index: 2;
+      max-width: 84vw;
+      padding: 28px 46px;
+      text-align: center;
+      user-select: none;
+    }
+
+    .lyric-box {
+      position: relative;
+      display: inline-block;
+      opacity: 0;
+      transition: opacity 0.45s ease;
+    }
+
+    .lyric-box.active {
+      opacity: 1;
+    }
+
+    .lyric-text {
+      font-size: clamp(2.1rem, 4.4vw, 3.8rem);
+      font-weight: 700;
+      line-height: 1.35;
+      color: #ffd6ec;
+      letter-spacing: 1px;
+      text-shadow:
+        0 0 6px #ff77c2,
+        0 0 14px #ff2e93,
+        0 0 28px #ff1493,
+        0 0 46px rgba(255, 20, 147, 0.75);
+    }
+
+    .heart {
+      position: absolute;
+      font-size: clamp(1.05rem, 1.8vw, 1.55rem);
+      color: #ff5cb8;
+      filter:
+        drop-shadow(0 0 6px #ff2e93)
+        drop-shadow(0 0 14px #ff1493);
+      pointer-events: none;
+      opacity: 0.95;
+    }
+
+    .heart.top-right {
+      top: -12px;
+      right: -24px;
+      animation: pulseTop 2.2s ease-in-out infinite;
+    }
+
+    .heart.bottom-left {
+      bottom: -10px;
+      left: -24px;
+      animation: pulseBottom 2.2s ease-in-out infinite;
+    }
+
+    @keyframes pulseTop {
+      0%, 100% { transform: rotate(18deg) scale(1); }
+      50% { transform: rotate(24deg) scale(1.16); }
+    }
+
+    @keyframes pulseBottom {
+      0%, 100% { transform: rotate(-18deg) scale(1); }
+      50% { transform: rotate(-24deg) scale(1.16); }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="starfield"></canvas>
+
+  <main class="lyric-stage">
+    <div id="lyricBox" class="lyric-box">
+      <span class="heart top-right">💕</span>
+      <div id="lyricText" class="lyric-text"></div>
+      <span class="heart bottom-left">💕</span>
+    </div>
+  </main>
+
+  <!-- Đổi "music.mp3" thành tên file nhạc của bạn cùng thư mục -->
+  <audio id="audio" src="music.mp3" autoplay preload="auto"></audio>
+
+  <script>
+    const MAX_DURATION = 30; // Chỉ chạy trong vòng 30 giây
+
+    const syncedLyrics = [
+      { time: 1.0,  end: 3.6,  text: "Sáng nay chợt tỉnh dậy anh lại thấy nhớ em" },
+      { time: 3.8,  end: 5.7,  text: "Liệu rằng giờ này em có lỡ quên" },
+      { time: 5.9,  end: 8.1,  text: "Sợ chẳng gặp mặt sẽ trở nên lạnh nhạt hơn" },
+      { time: 8.3,  end: 10.8, text: "Mỗi ngày anh đều nghĩ về em mỗi giây" },
+      { time: 11.0, end: 12.9, text: "Nhưng khi hỏi anh lại chối đây" },
+      { time: 13.1, end: 14.8, text: "Sợ một người sẽ tới đây mang..." },
+      { time: 15.0, end: 16.9, text: "Mình thương nhau cũng đã lâu" },
+      { time: 17.1, end: 18.8, text: "Mà chẳng ai dám nói thành câu" },
+      { time: 19.0, end: 20.7, text: "Mình thương nhau cũng đã lâu" },
+      { time: 20.9, end: 22.6, text: "Chẳng thể sống nếu thiếu đi nhau" },
+      { time: 22.8, end: 24.3, text: "Vậy em ơi cứ nói ra" },
+      { time: 24.5, end: 26.0, text: "Để tình ta sẽ nở thành hoa" },
+      { time: 26.2, end: 27.8, text: "Rồi anh sẽ đưa em đến nơi" },
+      { time: 28.0, end: 29.8, text: "Mà chỉ có ta và lời ca này" }
+    ];
+
+    const audio = document.getElementById("audio");
+    const lyricBox = document.getElementById("lyricBox");
+    const lyricText = document.getElementById("lyricText");
+
+    let hasAudioFile = false;
+    let isFinished = false;
+    let currentLineIndex = -1;
+    let currentTypedText = "";
+    let typingTimer = null;
+    let clock = 0;
+    let lastFrameTime = null;
+
+    function startTyping(text, durationSec) {
+      clearTimeout(typingTimer);
+      lyricText.textContent = "";
+      currentTypedText = text;
+
+      if (!text || isFinished) {
+        lyricBox.classList.remove("active");
+        return;
+      }
+
+      lyricBox.classList.add("active");
+      const totalMs = Math.max(200, Math.min(durationSec * 850, text.length * 80));
+      const stepMs = Math.max(20, Math.floor(totalMs / text.length));
+      let idx = 0;
+
+      function step() {
+        if (isFinished) return;
+        idx++;
+        lyricText.textContent = text.slice(0, idx);
+        if (idx < text.length) {
+          typingTimer = setTimeout(step, stepMs);
+        }
+      }
+
+      step();
+    }
+
+    function stopAt30s() {
+      if (isFinished) return;
+      isFinished = true;
+      clock = MAX_DURATION;
+      clearTimeout(typingTimer);
+      lyricBox.classList.remove("active");
+      if (hasAudioFile) {
+        audio.pause();
+        audio.currentTime = MAX_DURATION;
+      }
+    }
+
+    function syncLyrics(now) {
+      if (now >= MAX_DURATION) {
+        stopAt30s();
+        return;
+      }
+
+      const activeIdx = syncedLyrics.findIndex(
+        (line) => now >= line.time && now <= Math.min(line.end, MAX_DURATION)
+      );
+
+      if (activeIdx !== currentLineIndex) {
+        currentLineIndex = activeIdx;
+        if (activeIdx === -1) {
+          clearTimeout(typingTimer);
+          lyricBox.classList.remove("active");
+          currentTypedText = "";
+        } else {
+          const line = syncedLyrics[activeIdx];
+          if (line.text !== currentTypedText) {
+            startTyping(line.text, Math.min(line.end, MAX_DURATION) - line.time);
+          }
+        }
+      }
+    }
+
+    audio.addEventListener("loadedmetadata", () => {
+      hasAudioFile = true;
+      audio.play().catch(() => {});
+    });
+
+    audio.addEventListener("error", () => {
+      hasAudioFile = false;
+    });
+
+    window.addEventListener("pointerdown", () => {
+      if (!isFinished && hasAudioFile && audio.paused) {
+        audio.play().catch(() => {});
+      }
+    }, { once: true });
+
+    const canvas = document.getElementById("starfield");
+    const ctx = canvas.getContext("2d");
+    let stars = [];
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const count = Math.floor((canvas.width * canvas.height) / 6500);
+      stars = Array.from({ length: count }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: Math.random() * 1.4 + 0.3,
+        alpha: Math.random() * 0.8 + 0.2,
+        delta: (Math.random() * 0.015 + 0.004) * (Math.random() < 0.5 ? 1 : -1),
+        vx: (Math.random() - 0.5) * 0.12,
+        vy: (Math.random() - 0.5) * 0.12
+      }));
+    }
+
+    function loop(timestamp) {
+      if (!isFinished) {
+        if (lastFrameTime !== null) {
+          const dt = (timestamp - lastFrameTime) / 1000;
+          if (!hasAudioFile || audio.paused) {
+            clock = Math.min(MAX_DURATION, clock + dt);
+          }
+        }
+        lastFrameTime = timestamp;
+
+        const currentTime = (hasAudioFile && !audio.paused)
+          ? Math.min(MAX_DURATION, audio.currentTime)
+          : clock;
+
+        syncLyrics(currentTime);
+      }
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const s of stars) {
+        if (!isFinished) {
+          s.x += s.vx;
+          s.y += s.vy;
+          s.alpha += s.delta;
+
+          if (s.alpha <= 0.15 || s.alpha >= 0.95) s.delta *= -1;
+          if (s.x < 0) s.x = canvas.width;
+          if (s.x > canvas.width) s.x = 0;
+          if (s.y < 0) s.y = canvas.height;
+          if (s.y > canvas.height) s.y = 0;
+        }
+
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 240, 250, ${s.alpha})`;
+        ctx.fill();
+      }
+
+      if (!isFinished) {
+        requestAnimationFrame(loop);
+      }
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
